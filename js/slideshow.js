@@ -63,6 +63,26 @@
   let activeSpreadIdx  = 0;
   let wasMobileView    = window.innerWidth <= 768;
 
+  // Cached scroll geometry (avoids getBoundingClientRect/offsetHeight every frame)
+  let cachedSectionTop = 0;
+  let cachedMaxScroll  = 1;
+  let prevCoverOpenStr = '';
+  let prevBookTiltStr  = '';
+  let prevBoardCastStr = '';
+
+  function updateScrollMetrics() {
+    const rect = slideshowSection.getBoundingClientRect();
+    cachedSectionTop = window.scrollY + rect.top;
+    cachedMaxScroll = Math.max(1, slideshowSection.offsetHeight - window.innerHeight);
+  }
+
+  function startAnimationLoop() {
+    if (!rafId && !document.hidden) {
+      lastFrameTime = 0;
+      rafId = requestAnimationFrame(animationLoop);
+    }
+  }
+
   // ── Helper: Escape HTML safely ──
   function escapeHtml(str) {
     const div = document.createElement('div');
@@ -135,15 +155,26 @@
     }
   }
 
-  function createPhotoMat(chapter, tilt) {
+  function createPhotoMat(chapter, tilt, isMobileSlot) {
     const groupClass = chapter.photos.length > 1 ? ' book-photo-mat--trio' : '';
+    const mediaHtml = chapter.photos.map((photo) => {
+      const clone = photo.cloneNode(true);
+      if (clone.tagName === 'IMG') {
+        clone.decoding = 'async';
+        if (isMobileSlot) clone.loading = 'lazy';
+      } else if (clone.tagName === 'VIDEO') {
+        clone.removeAttribute('autoplay');
+        clone.preload = 'none';
+      }
+      return clone.outerHTML;
+    }).join('');
     return `
       <figure class="book-photo-mat${groupClass}" style="--plate-tilt: ${tilt}deg;">
         <span class="photo-mount-corner photo-mount-corner--tl"></span>
         <span class="photo-mount-corner photo-mount-corner--tr"></span>
         <span class="photo-mount-corner photo-mount-corner--bl"></span>
         <span class="photo-mount-corner photo-mount-corner--br"></span>
-        ${chapter.photos.map(photo => photo.outerHTML).join('')}
+        ${mediaHtml}
       </figure>`;
   }
 
@@ -155,7 +186,7 @@
         <div class="leaf-paper-glare" aria-hidden="true"></div>
         <div class="leaf-cast-shadow" aria-hidden="true"></div>
         <div class="book-photo-frame-area">
-          ${createPhotoMat(chapter, tilt)}
+          ${createPhotoMat(chapter, tilt, false)}
         </div>
       </div>
     `;
@@ -179,7 +210,7 @@
 
           <!-- Shown cleanly on <=768px portrait mobile single-page view -->
           <div class="mobile-photo-slot">
-            ${createPhotoMat(chapter, -0.4)}
+            ${createPhotoMat(chapter, -0.4, true)}
           </div>
 
           <div class="story-center-body">
@@ -281,15 +312,32 @@
         backFace,
         frontShadow: frontFace ? frontFace.querySelector('.leaf-cast-shadow') : null,
         backShadow:  backFace  ? backFace.querySelector('.leaf-cast-shadow')  : null,
+        prevTurn: '',
+        prevFold: '',
+        prevPeel: '',
+        prevHover: '',
+        prevGlare: '',
+        prevStackZ: '',
+        prevZ: '',
+        prevOpacity: '',
+        prevVis: '',
+        prevPE: '',
+        prevTurning: false,
+        prevCastFront: '',
+        prevCastBack: '',
       });
 
       // Subtle corner-lift peek when pointer hovers resting cover or right page
       if (canHover && frontFace) {
         frontFace.addEventListener('mouseenter', () => {
           hoveredLeafIdx = k;
+          startAnimationLoop();
         });
         frontFace.addEventListener('mouseleave', () => {
-          if (hoveredLeafIdx === k) hoveredLeafIdx = -1;
+          if (hoveredLeafIdx === k) {
+            hoveredLeafIdx = -1;
+            startAnimationLoop();
+          }
         });
       }
     }
@@ -332,14 +380,19 @@
   }
 
   function syncActiveChapterVideos(nearestSpread, isMobile) {
+    const targetLeafIdx = isMobile ? nearestSpread : nearestSpread - 1;
     leavesContainer.querySelectorAll('video').forEach((video) => {
       const leaf = video.closest('.book-leaf');
       const leafIndex = leaf ? Number(leaf.dataset.leafIndex) : -1;
       const inMobileSlot = Boolean(video.closest('.mobile-photo-slot'));
-      const isVisibleOnDesktop = !isMobile && !inMobileSlot && leafIndex === nearestSpread - 1;
-      const isVisibleOnMobile = isMobile && inMobileSlot && leafIndex === nearestSpread;
+      const matchesSlot = isMobile ? inMobileSlot : !inMobileSlot;
+      const isVisible = matchesSlot && leafIndex === targetLeafIdx;
 
-      if (isVisibleOnDesktop || isVisibleOnMobile) {
+      if (matchesSlot && Math.abs(leafIndex - targetLeafIdx) <= 1 && video.preload !== 'auto') {
+        video.preload = 'auto';
+      }
+
+      if (isVisible) {
         video.muted = true;
         if (video.paused) {
           video.play().catch(() => {});
@@ -375,9 +428,7 @@
 
   // ── Read Raw Scroll Progress Across Book Track [0 .. 1] ──
   function readTargetProgressFromScroll() {
-    const rect = slideshowSection.getBoundingClientRect();
-    const maxScroll = Math.max(1, slideshowSection.offsetHeight - window.innerHeight);
-    return Math.max(0, Math.min(1, -rect.top / maxScroll));
+    return Math.max(0, Math.min(1, (window.scrollY - cachedSectionTop) / cachedMaxScroll));
   }
 
   // ── Cancel any programmatic click scroll glide cleanly ──
@@ -391,10 +442,9 @@
 
   // ── Smooth Programmatic Page-Turn Glide (Custom Quintic/Quartic Curve) ──
   function scrollToSpread(spreadIdx, customDuration) {
+    updateScrollMetrics();
     const clamped = Math.max(0, Math.min(TOTAL_TURNS, spreadIdx));
-    const sectionTop = window.scrollY + slideshowSection.getBoundingClientRect().top;
-    const maxScroll = Math.max(1, slideshowSection.offsetHeight - window.innerHeight);
-    const destY = sectionTop + (clamped / TOTAL_TURNS) * maxScroll;
+    const destY = cachedSectionTop + (clamped / TOTAL_TURNS) * cachedMaxScroll;
     const startY = window.scrollY;
     const deltaY = destY - startY;
 
@@ -404,6 +454,7 @@
     if (Math.abs(deltaY) < 1) return;
     if (reducedMotion.matches) {
       window.scrollTo({ top: destY, behavior: 'instant' });
+      startAnimationLoop();
       return;
     }
 
@@ -433,6 +484,7 @@
     }
 
     glideRafId = requestAnimationFrame(stepGlide);
+    startAnimationLoop();
   }
 
   // ── Gentle Idle Spread Snap (never interrupts active glide or top/bottom exits) ──
@@ -466,13 +518,23 @@
     const continuousTurn = progress * TOTAL_TURNS;
     const isMobile = window.innerWidth <= 768;
 
-    // Cover center glide & subtle reading angle settle
+    // Cover center glide & subtle reading angle settle (dirty-checked to avoid parent style invalidation)
     const coverOpenRaw = Math.max(0, Math.min(1, continuousTurn));
     const coverOpenSmooth = easePaperRotation(coverOpenRaw);
-    bookAssembly.style.setProperty('--cover-open', coverOpenSmooth.toFixed(4));
-    bookAssembly.style.setProperty('--book-tilt', (3 - coverOpenSmooth * 0.65).toFixed(2) + 'deg');
+    const coverOpenStr = coverOpenSmooth.toFixed(4);
+    const bookTiltStr = (3 - coverOpenSmooth * 0.65).toFixed(2) + 'deg';
+    if (coverOpenStr !== prevCoverOpenStr) {
+      prevCoverOpenStr = coverOpenStr;
+      bookAssembly.style.setProperty('--cover-open', coverOpenStr);
+    }
+    if (bookTiltStr !== prevBookTiltStr) {
+      prevBookTiltStr = bookTiltStr;
+      bookAssembly.style.setProperty('--book-tilt', bookTiltStr);
+    }
 
     const nearestSpread = Math.min(TOTAL_TURNS, Math.max(0, Math.round(continuousTurn)));
+    const minActiveLeaf = Math.floor(continuousTurn) - 1;
+    const maxActiveLeaf = Math.ceil(continuousTurn) + 1;
 
     // First leaf still on the right side (closest to viewer)
     let topRightLeafIdx = -1;
@@ -525,52 +587,86 @@
       const zLeft  = (k + 1) * 0.55;
       const stackZ = zRight * (1 - localT) + zLeft * localT;
 
-      const leaf = leaves[k];
-      leaf.style.setProperty('--turn', localT.toFixed(5));
-      leaf.style.setProperty('--fold', fold.toFixed(4));
-      leaf.style.setProperty('--peel', peel.toFixed(4));
-      leaf.style.setProperty('--hover', hoverAmounts[k].toFixed(3));
-      leaf.style.setProperty('--glare-x', localT.toFixed(4));
-      leaf.style.setProperty('--stack-z', stackZ.toFixed(2) + 'px');
-
       const rawLocal = Math.max(0, Math.min(1, continuousTurn - k));
       const isActivelyTurning = rawLocal > 0.002 && rawLocal < 0.998;
-      if (localT < 0.5) {
-        leaf.style.zIndex = String(isActivelyTurning ? 60 + (TOTAL_LEAVES - k) : 10 + (TOTAL_LEAVES - k));
-      } else {
-        leaf.style.zIndex = String(isActivelyTurning ? 60 + k : 10 + k + 1);
+      const isTurningOrHovered = isActivelyTurning || hoverAmounts[k] > 0.002;
+      const inActiveWindow = (k >= minActiveLeaf && k <= maxActiveLeaf) || isTurningOrHovered;
+
+      const leaf = leaves[k];
+      const meta = leafMeta[k];
+
+      const turnStr   = localT.toFixed(5);
+      const foldStr   = fold.toFixed(4);
+      const peelStr   = peel.toFixed(4);
+      const hoverStr  = hoverAmounts[k].toFixed(3);
+      const glareStr  = localT.toFixed(4);
+      const stackZStr = stackZ.toFixed(2) + 'px';
+
+      if (meta.prevTurn !== turnStr)   { meta.prevTurn = turnStr;     leaf.style.setProperty('--turn', turnStr); }
+      if (meta.prevFold !== foldStr)   { meta.prevFold = foldStr;     leaf.style.setProperty('--fold', foldStr); }
+      if (meta.prevPeel !== peelStr)   { meta.prevPeel = peelStr;     leaf.style.setProperty('--peel', peelStr); }
+      if (meta.prevHover !== hoverStr) { meta.prevHover = hoverStr;   leaf.style.setProperty('--hover', hoverStr); }
+      if (meta.prevGlare !== glareStr) { meta.prevGlare = glareStr;   leaf.style.setProperty('--glare-x', glareStr); }
+      if (meta.prevStackZ !== stackZStr) { meta.prevStackZ = stackZStr; leaf.style.setProperty('--stack-z', stackZStr); }
+
+      if (meta.prevTurning !== isTurningOrHovered) {
+        meta.prevTurning = isTurningOrHovered;
+        leaf.classList.toggle('is-turning', isTurningOrHovered);
       }
 
+      const zStr = String(
+        localT < 0.5
+          ? (isActivelyTurning ? 60 + (TOTAL_LEAVES - k) : 10 + (TOTAL_LEAVES - k))
+          : (isActivelyTurning ? 60 + k : 10 + k + 1)
+      );
+      if (meta.prevZ !== zStr) { meta.prevZ = zStr; leaf.style.zIndex = zStr; }
+
+      let opStr = '1';
+      let visStr = 'visible';
       if (isMobile) {
         if (localT > 0.5) {
           const fadeLinear = Math.max(0, 1 - (localT - 0.5) * 2.5);
           const fade = Math.pow(fadeLinear, 1.45);
-          leaf.style.opacity = fade.toFixed(3);
-          leaf.style.visibility = fade <= 0.01 ? 'hidden' : 'visible';
+          opStr = fade.toFixed(3);
+          visStr = (fade <= 0.01 || !inActiveWindow) ? 'hidden' : 'visible';
         } else {
-          leaf.style.opacity = '1';
-          leaf.style.visibility = 'visible';
+          visStr = inActiveWindow ? 'visible' : 'hidden';
         }
-        leaf.style.pointerEvents = k === topRightLeafIdx ? 'auto' : 'none';
       } else {
-        leaf.style.opacity = '1';
-        leaf.style.visibility = 'visible';
-        leaf.style.pointerEvents = k === topRightLeafIdx ? 'auto' : 'none';
+        // Keep front leather cover visible on desktop because it peeks out around inner pages.
+        visStr = (k === 0 || inActiveWindow) ? 'visible' : 'hidden';
       }
+
+      const peStr = k === topRightLeafIdx ? 'auto' : 'none';
+      if (meta.prevOpacity !== opStr) { meta.prevOpacity = opStr; leaf.style.opacity = opStr; }
+      if (meta.prevVis !== visStr)    { meta.prevVis = visStr;    leaf.style.visibility = visStr; }
+      if (meta.prevPE !== peStr)      { meta.prevPE = peStr;      leaf.style.pointerEvents = peStr; }
     }
 
-    // Apply calculated cast shadow opacities via CSS vars
+    // Apply calculated cast shadow opacities via CSS vars (dirty-checked)
     for (let k = 0; k < TOTAL_LEAVES; k++) {
       const meta = leafMeta[k];
       if (meta.frontShadow) {
-        meta.frontShadow.style.setProperty('--cast-alpha', castRightAlpha[k].toFixed(3));
+        const cf = castRightAlpha[k].toFixed(3);
+        if (meta.prevCastFront !== cf) {
+          meta.prevCastFront = cf;
+          meta.frontShadow.style.setProperty('--cast-alpha', cf);
+        }
       }
       if (meta.backShadow) {
-        meta.backShadow.style.setProperty('--cast-alpha', castLeftAlpha[k].toFixed(3));
+        const cb = castLeftAlpha[k].toFixed(3);
+        if (meta.prevCastBack !== cb) {
+          meta.prevCastBack = cb;
+          meta.backShadow.style.setProperty('--cast-alpha', cb);
+        }
       }
     }
     if (boardBackShadow) {
-      boardBackShadow.style.setProperty('--cast-alpha', castRightAlpha[TOTAL_LEAVES].toFixed(3));
+      const bcf = castRightAlpha[TOTAL_LEAVES].toFixed(3);
+      if (prevBoardCastStr !== bcf) {
+        prevBoardCastStr = bcf;
+        boardBackShadow.style.setProperty('--cast-alpha', bcf);
+      }
     }
 
     // Update Quiet Roman Readout & Navigation Controls whenever spread changes
@@ -606,8 +702,13 @@
     }
   }
 
-  // ── 60–120fps Delta-Time Spring Interpolation Loop ──
+  // ── Demand-Driven 60–120fps Delta-Time Spring Loop (idles at 0% CPU) ──
   function animationLoop(now) {
+    if (document.hidden) {
+      rafId = null;
+      return;
+    }
+
     if (!lastFrameTime) lastFrameTime = now;
     const dt = Math.min(0.032, Math.max(0.004, (now - lastFrameTime) / 1000));
     lastFrameTime = now;
@@ -620,17 +721,17 @@
         progressVelocity = 0;
         renderBookState(spread, dt);
       }
-      rafId = requestAnimationFrame(animationLoop);
+      rafId = null;
       return;
     }
-    const displacement = currentProgress - targetProgress;
 
+    const displacement = currentProgress - targetProgress;
     const hoverNeedsUpdate = hoverAmounts.some((val, idx) => {
       const wantsHover = hoveredLeafIdx === idx ? 1 : 0;
       return Math.abs(wantsHover - val) > 0.002;
     });
 
-    if (Math.abs(displacement) > 0.00008 || Math.abs(progressVelocity) > 0.0004 || hoverNeedsUpdate) {
+    if (Math.abs(displacement) > 0.00008 || Math.abs(progressVelocity) > 0.0004 || hoverNeedsUpdate || glideRafId) {
       // Critically damped physical spring (natural page mass + smooth settling, zero overshoot)
       const omega = glideRafId ? 13.5 : 10.2;
       const force = -omega * omega * displacement - 2 * omega * progressVelocity;
@@ -646,13 +747,16 @@
       }
 
       renderBookState(currentProgress, dt);
-    } else if (currentProgress !== targetProgress) {
+      rafId = requestAnimationFrame(animationLoop);
+      return;
+    }
+
+    if (currentProgress !== targetProgress) {
       currentProgress = targetProgress;
       progressVelocity = 0;
       renderBookState(currentProgress, dt);
     }
-
-    rafId = requestAnimationFrame(animationLoop);
+    rafId = null;
   }
 
   // ── Scroll to Main Hero / Scrapbook Below ──
@@ -764,8 +868,13 @@
 
     // Wax Seal back-to-top button
     if (waxSealBtn) {
+      let waxVisible = null;
       const updateWaxSeal = () => {
-        waxSealBtn.style.display = window.scrollY > 400 ? 'flex' : 'none';
+        const shouldShow = window.scrollY > 400;
+        if (shouldShow !== waxVisible) {
+          waxVisible = shouldShow;
+          waxSealBtn.style.display = shouldShow ? 'flex' : 'none';
+        }
       };
       updateWaxSeal();
       window.addEventListener('scroll', updateWaxSeal, { passive: true });
@@ -773,6 +882,7 @@
         cancelProgrammaticGlide();
         clearTimeout(settleTimer);
         window.scrollTo({ top: 0, behavior: 'instant' });
+        startAnimationLoop();
         dockNextBtn.focus({ preventScroll: true });
       });
     }
@@ -788,15 +898,11 @@
     slideshowSection.classList.remove('hidden');
     slideshowSection.classList.add('visible');
 
+    updateScrollMetrics();
     targetProgress = readTargetProgressFromScroll();
     currentProgress = targetProgress;
     progressVelocity = 0;
     renderBookState(currentProgress, 0.016);
-
-    if (!rafId) {
-      lastFrameTime = performance.now();
-      rafId = requestAnimationFrame(animationLoop);
-    }
   };
 
   // Alias kept so any existing hook continues to work cleanly
@@ -807,8 +913,33 @@
     cancelProgrammaticGlide();
     scheduleGentleSettle();
   }, { passive: true });
-  window.addEventListener('scroll', scheduleGentleSettle, { passive: true });
-  window.addEventListener('resize', () => renderBookState(currentProgress, 0.016), { passive: true });
+  window.addEventListener('scroll', () => {
+    scheduleGentleSettle();
+    if (readTargetProgressFromScroll() !== currentProgress) {
+      startAnimationLoop();
+    }
+  }, { passive: true });
+  window.addEventListener('resize', () => {
+    updateScrollMetrics();
+    renderBookState(currentProgress, 0.016);
+    if (readTargetProgressFromScroll() !== currentProgress) {
+      startAnimationLoop();
+    }
+  }, { passive: true });
+  window.addEventListener('load', () => {
+    updateScrollMetrics();
+    if (readTargetProgressFromScroll() !== currentProgress) {
+      startAnimationLoop();
+    }
+  }, { passive: true });
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => updateScrollMetrics()).observe(slideshowSection);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && readTargetProgressFromScroll() !== currentProgress) {
+      startAnimationLoop();
+    }
+  });
   window.addEventListener('touchstart', () => {
     isTouching = true;
     cancelProgrammaticGlide();

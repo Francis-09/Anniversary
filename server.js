@@ -1,6 +1,8 @@
 const http = require('http');
 const fs   = require('fs');
 const path = require('path');
+const zlib = require('zlib');
+const { pipeline } = require('stream');
 const { createDatabase, ValidationError } = require('./db');
 
 const ROOT = __dirname;
@@ -38,6 +40,7 @@ const MIME = {
   jpg:  'image/jpeg',
   jpeg: 'image/jpeg',
   png:  'image/png',
+  webp: 'image/webp',
   gif:  'image/gif',
   mp3:  'audio/mpeg',
   mp4:  'video/mp4',
@@ -46,6 +49,8 @@ const MIME = {
   svg:  'image/svg+xml',
   ico:  'image/x-icon',
 };
+
+const COMPRESSIBLE_EXT = new Set(['html', 'css', 'js', 'svg']);
 
 function sendJson(res, statusCode, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload);
@@ -227,6 +232,10 @@ const server = http.createServer((req, res) => {
 
     const ext  = path.extname(filePath).slice(1).toLowerCase();
     const type = MIME[ext] || 'application/octet-stream';
+    const etag = `W/"${stats.size}-${Math.floor(stats.mtimeMs)}"`;
+    const cacheControl = relative[0] === 'assets'
+      ? 'public, max-age=604800'
+      : (ext === 'html' ? 'no-cache' : 'public, max-age=300, stale-while-revalidate=86400');
 
     // Support Audio/Video Range Requests for smooth seeking / streaming
     const range = req.headers.range;
@@ -249,8 +258,28 @@ const server = http.createServer((req, res) => {
         'Accept-Ranges': 'bytes',
         'Content-Length': chunkSize,
         'Content-Type': type,
+        'Cache-Control': cacheControl,
+        ETag: etag,
       });
-      file.pipe(res);
+      pipeline(file, res, () => {});
+      return;
+    }
+
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag, 'Cache-Control': cacheControl }).end();
+      return;
+    }
+
+    const acceptsGzip = COMPRESSIBLE_EXT.has(ext) && /\bgzip\b/i.test(req.headers['accept-encoding'] || '');
+    if (acceptsGzip && req.method !== 'HEAD') {
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Content-Encoding': 'gzip',
+        Vary: 'Accept-Encoding',
+        'Cache-Control': cacheControl,
+        ETag: etag,
+      });
+      pipeline(fs.createReadStream(filePath), zlib.createGzip({ level: 6 }), res, () => {});
       return;
     }
 
@@ -258,12 +287,14 @@ const server = http.createServer((req, res) => {
       'Content-Type': type,
       'Content-Length': stats.size,
       'Accept-Ranges': 'bytes',
+      'Cache-Control': cacheControl,
+      ETag: etag,
     });
     if (req.method === 'HEAD') {
       res.end();
       return;
     }
-    fs.createReadStream(filePath).pipe(res);
+    pipeline(fs.createReadStream(filePath), res, () => {});
   });
 
 });

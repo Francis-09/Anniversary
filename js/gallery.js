@@ -17,13 +17,14 @@
   }
 
   let counterInitialized = false;
-  // ── Live Love Counter ──
+  // ── Live Love Counter (skips DOM writes when unchanged or off-screen) ──
   function initLoveCounter() {
     if (counterInitialized) return;
     counterInitialized = true;
 
     // Anniversary: December 1, 2023
     const anniversaryDate = new Date('2023-12-01T00:00:00');
+    const heroSection = document.getElementById('hero-section');
     const daysEl      = document.getElementById('timerDays');
     const hoursEl     = document.getElementById('timerHours');
     const minsEl      = document.getElementById('timerMinutes');
@@ -31,6 +32,14 @@
     const milestoneEl = document.getElementById('timerMilestone');
 
     if (!daysEl || !hoursEl || !minsEl || !secsEl) return;
+
+    let prevDays = '';
+    let prevHours = '';
+    let prevMins = '';
+    let prevSecs = '';
+    let prevMilestone = '';
+    let isHeroVisible = true;
+    let timerId = null;
 
     function updateTimer() {
       const now = new Date();
@@ -48,20 +57,49 @@
 
       const seconds = Math.floor(diff / 1000);
 
-      daysEl.textContent = String(days).padStart(3, '0');
-      hoursEl.textContent = String(hours).padStart(2, '0');
-      minsEl.textContent = String(minutes).padStart(2, '0');
-      secsEl.textContent = String(seconds).padStart(2, '0');
+      const daysStr = String(days).padStart(3, '0');
+      const hoursStr = String(hours).padStart(2, '0');
+      const minsStr = String(minutes).padStart(2, '0');
+      const secsStr = String(seconds).padStart(2, '0');
+
+      if (daysStr !== prevDays) { prevDays = daysStr; daysEl.textContent = daysStr; }
+      if (hoursStr !== prevHours) { prevHours = hoursStr; hoursEl.textContent = hoursStr; }
+      if (minsStr !== prevMins) { prevMins = minsStr; minsEl.textContent = minsStr; }
+      if (secsStr !== prevSecs) { prevSecs = secsStr; secsEl.textContent = secsStr; }
 
       if (milestoneEl) {
         const totalHours = Math.floor(totalMs / (1000 * 60 * 60) / 100) * 100;
         const totalMins = Math.floor(totalMs / (1000 * 60) / 1000) * 1000;
-        milestoneEl.textContent = `${totalHours.toLocaleString()}+ Hours · ${totalMins.toLocaleString()}+ Minutes Together`;
+        const milestoneStr = `${totalHours.toLocaleString()}+ Hours · ${totalMins.toLocaleString()}+ Minutes Together`;
+        if (milestoneStr !== prevMilestone) {
+          prevMilestone = milestoneStr;
+          milestoneEl.textContent = milestoneStr;
+        }
+      }
+    }
+
+    function syncCounterInterval() {
+      const shouldRun = isHeroVisible && !document.hidden;
+      if (shouldRun && !timerId) {
+        updateTimer();
+        timerId = setInterval(updateTimer, 1000);
+      } else if (!shouldRun && timerId) {
+        clearInterval(timerId);
+        timerId = null;
       }
     }
 
     updateTimer();
-    setInterval(updateTimer, 1000);
+    if (heroSection && 'IntersectionObserver' in window) {
+      isHeroVisible = false;
+      new IntersectionObserver((entries) => {
+        isHeroVisible = entries[0]?.isIntersecting ?? true;
+        syncCounterInterval();
+      }, { rootMargin: '200px 0px' }).observe(heroSection);
+    } else {
+      syncCounterInterval();
+    }
+    document.addEventListener('visibilitychange', syncCounterInterval);
   }
 
   let lightboxInitialized = false;
@@ -130,16 +168,21 @@
   }
 
   let petalsInitialized = false;
-  // ── Ambient Scrapbook Petals Canvas ──
+  // ── Ambient Scrapbook Petals Canvas (paused while covered by Book section or hidden) ──
   function initAmbientPetals() {
     if (petalsInitialized) return;
     petalsInitialized = true;
     const canvas = document.getElementById('ambientCanvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    let petals = [];
-    let motes = [];
-    let animId;
+    if (!ctx) return;
+
+    const petals = [];
+    const motes = [];
+    let animId = null;
+    let lastTime = 0;
+    let elapsedTicks = 0;
+    let isCanvasVisible = false;
 
     function resize() {
       canvas.width = window.innerWidth;
@@ -159,7 +202,7 @@
         rotation: Math.random() * 360,
         rotSpeed: (Math.random() - 0.5) * 1.2,
         opacity: Math.random() * 0.35 + 0.18,
-        color: Math.random() > 0.45 ? 'rgba(196, 168, 212, ' : 'rgba(240, 212, 224, '
+        color: Math.random() > 0.45 ? '#c4a8d4' : '#f0d4e0'
       };
     }
 
@@ -174,72 +217,114 @@
         pulseSpeed: Math.random() * 0.025 + 0.012,
         phase: Math.random() * Math.PI * 2,
         baseAlpha: Math.random() * 0.45 + 0.25,
-        color: Math.random() > 0.35 ? '232, 207, 136' : '212, 175, 55'
+        color: Math.random() > 0.35 ? '#e8cf88' : '#d4af37'
       };
     }
 
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 12; i++) {
       const p = createPetal();
       p.y = Math.random() * canvas.height;
       petals.push(p);
     }
 
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < 24; i++) {
       motes.push(createMote());
     }
 
-    function drawPetal(p) {
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate((p.rotation * Math.PI) / 180);
-      ctx.fillStyle = p.color + p.opacity + ')';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, p.size, p.size * 0.52, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
+    function loop(now) {
+      if (!isCanvasVisible || document.hidden) {
+        animId = null;
+        return;
+      }
 
-    function drawMote(m, time) {
-      const alpha = Math.max(0.05, m.baseAlpha * (0.6 + 0.4 * Math.sin(time * m.pulseSpeed + m.phase)));
-      ctx.fillStyle = `rgba(${m.color}, ${alpha.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(m.x, m.y, m.size, 0, Math.PI * 2);
-      ctx.fill();
-    }
+      if (!lastTime) lastTime = now;
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastTime) / 1000));
+      lastTime = now;
+      const step = dt * 60;
+      elapsedTicks += step;
 
-    let frameCount = 0;
-    function loop() {
-      frameCount++;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       // 1. Golden candlelight dust motes (background layer)
-      motes.forEach((m) => {
-        m.y += m.speedY;
-        m.x += m.speedX + Math.sin(frameCount * 0.01 + m.phase) * 0.15;
+      for (let i = 0; i < motes.length; i++) {
+        const m = motes[i];
+        m.y += m.speedY * step;
+        m.x += (m.speedX + Math.sin(elapsedTicks * 0.01 + m.phase) * 0.15) * step;
         if (m.y < -10) m.y = canvas.height + 10;
         else if (m.y > canvas.height + 10) m.y = -10;
         if (m.x < -10) m.x = canvas.width + 10;
         else if (m.x > canvas.width + 10) m.x = -10;
 
-        drawMote(m, frameCount);
-      });
+        ctx.globalAlpha = Math.max(0.05, m.baseAlpha * (0.6 + 0.4 * Math.sin(elapsedTicks * m.pulseSpeed + m.phase)));
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      // 2. Drifting flower petals
-      petals.forEach((p, idx) => {
-        p.y += p.speedY;
-        p.x += Math.sin(p.y * 0.008) * 0.45 + p.speedX;
-        p.rotation += p.rotSpeed;
+      // 2. Drifting flower petals (direct transform without save/restore)
+      for (let i = 0; i < petals.length; i++) {
+        const p = petals[i];
+        p.y += p.speedY * step;
+        p.x += (Math.sin(p.y * 0.008) * 0.45 + p.speedX) * step;
+        p.rotation += p.rotSpeed * step;
 
         if (p.y > canvas.height + 20) {
-          petals[idx] = createPetal();
-        } else {
-          drawPetal(p);
+          petals[i] = createPetal();
+          continue;
         }
-      });
+        const rad = (p.rotation * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        ctx.setTransform(cos, sin, -sin, cos, p.x, p.y);
+        ctx.globalAlpha = p.opacity;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.size, p.size * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
       animId = requestAnimationFrame(loop);
     }
 
-    loop();
+    function syncLoopState() {
+      if (isCanvasVisible && !document.hidden) {
+        if (!animId) {
+          lastTime = 0;
+          animId = requestAnimationFrame(loop);
+        }
+      } else if (animId) {
+        cancelAnimationFrame(animId);
+        animId = null;
+      }
+    }
+
+    // Canvas sits behind .book-section (z-index: 10), so only animate when a lower section is in view
+    const belowTargets = document.querySelectorAll('#hero-section, #gallery-section, #notebook-section, #bouquet');
+    if (belowTargets.length && 'IntersectionObserver' in window) {
+      const visibleSet = new Set();
+      const visObserver = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) visibleSet.add(entry.target);
+          else visibleSet.delete(entry.target);
+        }
+        isCanvasVisible = visibleSet.size > 0;
+        if (!isCanvasVisible) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+        syncLoopState();
+      });
+      belowTargets.forEach((el) => visObserver.observe(el));
+    } else {
+      isCanvasVisible = true;
+      syncLoopState();
+    }
+
+    document.addEventListener('visibilitychange', syncLoopState);
   }
 
   let galleryInitialized = false;

@@ -42,7 +42,8 @@
   z-index: 0;
   background-image:
     radial-gradient(ellipse 68% 58% at 50% 48%, rgba(232, 207, 136, 0.1) 0%, rgba(196, 168, 212, 0.05) 42%, transparent 72%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23grain)' opacity='0.045'/%3E%3C/svg%3E");
+    url("../assets/images/paper-grain.webp");
+  background-size: 100% 100%, 96px 96px;
 }
 
 .book-hearts-layer {
@@ -105,14 +106,14 @@
 /* Soft desk shadow under book */
 .book-desk-shadow {
   position: absolute;
-  left: calc((1 - var(--cover-open)) * 50%);
-  right: 0;
+  left: 0;
+  width: 100%;
   bottom: -22px;
   height: 36px;
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.25) 55%, transparent 78%);
-  filter: blur(10px);
   pointer-events: none;
-  transform: translateZ(-20px);
+  transform-origin: right center;
+  transform: translateZ(-20px) scaleX(calc(0.5 + var(--cover-open) * 0.5));
 }
 
 /* ── Hardcover Leather Casing Boards ── */
@@ -253,8 +254,9 @@
 .parchment-surface {
   background-color: var(--parchment-light);
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='paper'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23paper)' opacity='0.055'/%3E%3C/svg%3E"),
+    url("../assets/images/paper-grain.webp"),
     radial-gradient(ellipse at center, var(--parchment-light) 35%, var(--parchment-mid) 82%, var(--parchment-aged) 100%);
+  background-size: 96px 96px, 100% 100%;
   box-shadow: inset 0 0 24px rgba(138, 108, 66, 0.18);
   color: var(--ink);
 }
@@ -320,6 +322,9 @@
     rotateY(calc((var(--turn) * -180deg) - (var(--hover) * 3.8deg)))
     rotateX(calc(var(--fold) * -2.2deg))
     rotateZ(calc(var(--peel) * 1.15deg));
+}
+
+.book-leaf.is-turning {
   will-change: transform;
 }
 
@@ -375,17 +380,18 @@
   z-index: 2;
 }
 
-/* Dynamic moving ambient fold across active leaf */
+/* Dynamic moving ambient fold across active leaf (GPU opacity-composited) */
 .leaf-face::after {
   content: '';
   position: absolute;
   inset: 0;
   background: linear-gradient(
     to right,
-    rgba(20, 12, 8, calc(var(--fold) * 0.28)) 0%,
-    rgba(255, 250, 235, calc(var(--fold) * 0.12)) 38%,
-    rgba(20, 12, 8, calc(var(--fold) * 0.18)) 100%
+    rgba(20, 12, 8, 0.28) 0%,
+    rgba(255, 250, 235, 0.12) 38%,
+    rgba(20, 12, 8, 0.18) 100%
   );
+  opacity: var(--fold, 0);
   pointer-events: none;
   z-index: 4;
 }
@@ -409,7 +415,6 @@
   );
   opacity: calc(var(--fold) * 0.92);
   transform: translateX(calc((var(--glare-x) - 0.5) * 62%));
-  will-change: transform, opacity;
 }
 
 /* Soft cast shadow projected onto resting page underneath a turning leaf */
@@ -419,7 +424,6 @@
   pointer-events: none;
   z-index: 5;
   opacity: var(--cast-alpha, 0);
-  will-change: opacity;
 }
 
 .leaf-face--front .leaf-cast-shadow,
@@ -460,8 +464,9 @@
   border: 2px solid rgba(212, 175, 55, 0.48) !important;
   background:
     radial-gradient(circle at 38% 35%, rgba(196, 168, 212, 0.11) 0%, transparent 55%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='leather'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23leather)' opacity='0.08'/%3E%3C/svg%3E"),
+    url("../assets/images/paper-grain.webp"),
     linear-gradient(155deg, #432839 0%, var(--leather-deep) 60%, #1a0e15 100%);
+  background-size: 100% 100%, 96px 96px, 100% 100%;
   box-shadow:
     inset 14px 0 24px rgba(0, 0, 0, 0.48),
     inset 0 0 40px rgba(0, 0, 0, 0.45),
@@ -667,7 +672,10 @@
   max-width: 100%;
   max-height: min(47vh, 410px);
   object-fit: contain;
-  filter: sepia(0.1) contrast(1.03) saturate(0.96);
+}
+
+.book-photo-mat img {
+  filter: sepia(0.08) contrast(1.03) saturate(0.97);
 }
 
 /* Brass corner mounts hugging the photograph */
@@ -960,10 +968,8 @@
   gap: 0.75rem;
   padding: 0.36rem 0.75rem;
   border-radius: 30px;
-  background: rgba(24, 17, 16, 0.78);
+  background: rgba(24, 17, 16, 0.9);
   border: 1px solid rgba(212, 175, 55, 0.34);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
@@ -1056,6 +1062,7 @@
   .book-desk-shadow {
     left: 0;
     right: 0;
+    transform: translateZ(-20px) scaleX(1);
   }
 
   /* Single-sheet mode: leather cover base fills whole book width */

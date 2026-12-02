@@ -360,7 +360,16 @@
   initBouquetViewer();
 
   function initBouquet() {
+    const bouquetPage = document.getElementById('bouquet');
     const bouquet = document.querySelector('.keepsake-bouquet');
+    if (bouquetPage && 'IntersectionObserver' in window) {
+      new IntersectionObserver((entries) => {
+        bouquetPage.classList.toggle('is-bouquet-visible', Boolean(entries[0]?.isIntersecting));
+      }, { rootMargin: '120px 0px' }).observe(bouquetPage);
+    } else if (bouquetPage) {
+      bouquetPage.classList.add('is-bouquet-visible');
+    }
+
     if (!bouquet || !window.IntersectionObserver || !window.matchMedia ||
         !window.CSS?.supports('animation-name', 'bouquet-open')) return;
 

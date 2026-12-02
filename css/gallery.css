@@ -8,8 +8,9 @@
   padding: 4.8rem 1.5rem 5.2rem;
   background-color: var(--parchment-light);
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23noise)' opacity='0.055'/%3E%3C/svg%3E"),
+    url("../assets/images/paper-grain.webp"),
     linear-gradient(180deg, #e4d4b4 0%, #faf4e6 14%, #faf4e6 86%, #ede0c4 100%);
+  background-size: 96px 96px, 100% 100%;
   overflow: hidden;
 }
 
