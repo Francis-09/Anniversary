@@ -14,7 +14,6 @@
   if (!nameInput || !textarea || !saveBtn || !entriesEl || !emptyEl) return;
 
   const STORAGE_KEY = 'mf_keepsake_notes_v4';
-  const LEGACY_KEY  = 'mf_anniversary_notes_v2';
   const MAX_CHARS   = 500;
 
   // ── Load from localStorage ──
@@ -178,10 +177,11 @@
     }, 120);
   }
 
-  // ── Auto-grow textarea cleanly ──
+  // ── Auto-grow textarea aligned to 32px baseline grid ──
   function autoGrow() {
     textarea.style.height = 'auto';
-    textarea.style.height = Math.max(160, textarea.scrollHeight) + 'px';
+    const nextRows = Math.max(5, Math.ceil(textarea.scrollHeight / 32));
+    textarea.style.height = (nextRows * 32) + 'px';
   }
 
   // ── Events ──

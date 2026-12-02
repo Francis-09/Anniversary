@@ -189,7 +189,7 @@
             </div>
             <h3 class="story-title">${escapeHtml(chapter.title)}</h3>
             <p class="story-quote">${illuminatedQuote}</p>
-            <span class="story-handwritten-note">Always with you, Francis &amp; Maria</span>
+            <span class="story-handwritten-note">Always with you.</span>
           </div>
 
           <div class="story-footer-row">

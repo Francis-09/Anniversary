@@ -11,24 +11,8 @@
       const deg = parseFloat(wrap.dataset.rotate || 0);
       const polaroid = wrap.querySelector('.polaroid');
       if (polaroid) {
-        polaroid.style.transform = `rotate(${deg}deg)`;
-        polaroid.dataset.baseRotate = deg;
+        polaroid.style.setProperty('--card-tilt', `${deg}deg`);
       }
-    });
-  }
-
-  // ── Hover lift effect preserving base rotation ──
-  function setupHoverEffects() {
-    document.querySelectorAll('.polaroid').forEach((polaroid) => {
-      const base = parseFloat(polaroid.dataset.baseRotate || 0);
-      polaroid.addEventListener('mouseenter', () => {
-        polaroid.style.transform = `rotate(0deg) scale(1.05)`;
-        polaroid.style.zIndex = '20';
-      });
-      polaroid.addEventListener('mouseleave', () => {
-        polaroid.style.transform = `rotate(${base}deg) scale(1)`;
-        polaroid.style.zIndex = '';
-      });
     });
   }
 
@@ -40,16 +24,18 @@
 
     // Anniversary: December 1, 2023
     const anniversaryDate = new Date('2023-12-01T00:00:00');
-    const daysEl = document.getElementById('timerDays');
-    const hoursEl = document.getElementById('timerHours');
-    const minsEl = document.getElementById('timerMinutes');
-    const secsEl = document.getElementById('timerSeconds');
+    const daysEl      = document.getElementById('timerDays');
+    const hoursEl     = document.getElementById('timerHours');
+    const minsEl      = document.getElementById('timerMinutes');
+    const secsEl      = document.getElementById('timerSeconds');
+    const milestoneEl = document.getElementById('timerMilestone');
 
     if (!daysEl || !hoursEl || !minsEl || !secsEl) return;
 
     function updateTimer() {
       const now = new Date();
-      let diff = Math.max(0, now - anniversaryDate);
+      const totalMs = Math.max(0, now - anniversaryDate);
+      let diff = totalMs;
 
       const days = Math.floor(diff / (1000 * 60 * 60 * 24));
       diff -= days * (1000 * 60 * 60 * 24);
@@ -66,6 +52,12 @@
       hoursEl.textContent = String(hours).padStart(2, '0');
       minsEl.textContent = String(minutes).padStart(2, '0');
       secsEl.textContent = String(seconds).padStart(2, '0');
+
+      if (milestoneEl) {
+        const totalHours = Math.floor(totalMs / (1000 * 60 * 60) / 100) * 100;
+        const totalMins = Math.floor(totalMs / (1000 * 60) / 1000) * 1000;
+        milestoneEl.textContent = `${totalHours.toLocaleString()}+ Hours · ${totalMins.toLocaleString()}+ Minutes Together`;
+      }
     }
 
     updateTimer();
@@ -258,7 +250,6 @@
     initLoveCounter();
     initLightbox();
     applyRotations();
-    setupHoverEffects();
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (motion.matches) return;
@@ -277,7 +268,7 @@
         }
       }
     });
-    document.querySelectorAll('.hero-content, .gallery-grid > *, .gallery-footer-deco')
+    document.querySelectorAll('.hero-content, .gallery-header, .gallery-grid > *, .gallery-footer-deco')
       .forEach(element => observer.observe(element));
   };
 

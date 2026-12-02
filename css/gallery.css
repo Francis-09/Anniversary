@@ -16,8 +16,9 @@
 .gallery-section::before {
   content: '';
   position: absolute;
-  inset: 1.4rem;
-  border: 1px solid rgba(168, 134, 62, 0.25);
+  inset: 0 1.4rem;
+  border-left: 1px solid rgba(168, 134, 62, 0.28);
+  border-right: 1px solid rgba(168, 134, 62, 0.28);
   pointer-events: none;
   z-index: 0;
 }
@@ -35,7 +36,7 @@
   font-variant-caps: small-caps;
   font-size: 0.94rem;
   letter-spacing: 0.24em;
-  color: var(--lavender-dark);
+  color: var(--plum-ink);
   margin-bottom: 0.35rem;
   font-weight: 600;
 }
@@ -98,7 +99,8 @@
   position: relative;
   background: #fdfaf2;
   border: 1px solid rgba(185, 169, 125, 0.65);
-  padding: 14px;
+  padding: 15px;
+  transform: rotate(var(--card-tilt, 0deg));
   box-shadow:
     0 14px 32px rgba(44, 36, 22, 0.14),
     0 3px 8px rgba(44, 36, 22, 0.08),
@@ -112,31 +114,32 @@
 .archival-print::after {
   content: '';
   position: absolute;
-  inset: 7px;
+  inset: 6px;
   border: 1px solid rgba(212, 175, 55, 0.28);
   pointer-events: none;
 }
 
-.archival-print:hover {
-  transform: scale(1.04) rotate(0deg) !important;
+.archival-print:hover,
+.archival-print:focus-visible {
+  transform: scale(1.04) rotate(0deg);
   box-shadow: 0 18px 42px rgba(44, 36, 22, 0.22);
   z-index: 10;
 }
 
-/* Brass-gold archival photo corners */
+/* Brass-gold archival photo corners tucked neatly inside the hairline */
 .print-corner {
   position: absolute;
-  width: 13px;
-  height: 13px;
-  border-color: rgba(168, 134, 62, 0.85);
+  width: 12px;
+  height: 12px;
+  border-color: rgba(168, 134, 62, 0.88);
   border-style: solid;
   z-index: 4;
   pointer-events: none;
 }
-.print-corner--tl { top: 8px; left: 8px; border-width: 1.8px 0 0 1.8px; }
-.print-corner--tr { top: 8px; right: 8px; border-width: 1.8px 1.8px 0 0; }
-.print-corner--bl { bottom: 8px; left: 8px; border-width: 0 0 1.8px 1.8px; }
-.print-corner--br { bottom: 8px; right: 8px; border-width: 0 1.8px 1.8px 0; }
+.print-corner--tl { top: 10px; left: 10px; border-width: 1.8px 0 0 1.8px; }
+.print-corner--tr { top: 10px; right: 10px; border-width: 1.8px 1.8px 0 0; }
+.print-corner--bl { bottom: 10px; left: 10px; border-width: 0 0 1.8px 1.8px; }
+.print-corner--br { bottom: 10px; right: 10px; border-width: 0 1.8px 1.8px 0; }
 
 /* Print photo with Museum-grade Double Matting & 45° Gilded Bevel */
 .polaroid-img-wrap {
@@ -157,7 +160,8 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: sepia(0.12) contrast(1.04) saturate(0.96);
+  object-position: center 26%;
+  filter: sepia(0.1) contrast(1.04) saturate(0.97);
   transition: filter var(--transition), transform 0.55s ease;
   display: block;
 }
@@ -197,8 +201,9 @@
 .trio-frame:nth-child(2) { transform: rotate(0.8deg) translateY(-4px); }
 .trio-frame:nth-child(3) { transform: rotate(1.6deg); }
 
-.trio-frame:hover {
-  transform: scale(1.06) rotate(0deg) !important;
+.trio-frame:hover,
+.trio-frame:focus-visible {
+  transform: scale(1.06) rotate(0deg);
   box-shadow: 0 14px 30px rgba(44, 36, 22, 0.22);
   z-index: 6;
 }
@@ -246,9 +251,9 @@
 .epigraph-quote footer {
   font-family: var(--ff-serif);
   font-variant-caps: small-caps;
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   letter-spacing: 0.16em;
-  color: var(--lavender-dark);
+  color: var(--plum-ink);
   margin-top: 0.35rem;
 }
 
@@ -289,7 +294,7 @@
 /* ── Responsive ── */
 @media (max-width: 700px) {
   .gallery-section::before {
-    inset: 0.85rem;
+    inset: 0 0.85rem;
   }
   .gallery-grid {
     grid-template-columns: 1fr;
@@ -332,7 +337,7 @@
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
+  padding: 2rem 1.75rem;
 }
 
 .lightbox-modal[open] {
@@ -351,13 +356,13 @@
   position: relative;
   z-index: 2;
   background: #fdfaf2;
-  border: 1.8px solid rgba(212, 175, 55, 0.55);
+  border: 1.8px solid rgba(212, 175, 55, 0.58);
   border-radius: 4px;
-  padding: 20px 20px 18px;
+  padding: 20px 20px 16px;
   box-shadow:
     0 32px 72px rgba(10, 6, 8, 0.65),
     inset 0 0 0 1px rgba(255, 255, 255, 0.9),
-    inset 0 0 0 3px rgba(180, 142, 54, 0.22);
+    inset 0 0 0 4px rgba(180, 142, 54, 0.18);
   max-width: 530px;
   width: 100%;
   text-align: center;
@@ -365,15 +370,15 @@
 
 .lightbox-close {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: -16px;
+  right: -16px;
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: rgba(250, 244, 230, 0.92);
-  border: 1px solid rgba(168, 134, 62, 0.45);
+  background: #faf4e6;
+  border: 1.5px solid rgba(180, 142, 54, 0.65);
   color: var(--ink-soft);
-  font-size: 0.85rem;
+  box-shadow: 0 6px 18px rgba(10, 6, 8, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -386,6 +391,7 @@
   background: var(--leather-deep);
   color: var(--gold-soft);
   border-color: var(--gold-soft);
+  transform: scale(1.06);
 }
 
 .lightbox-img-wrap {
@@ -393,7 +399,8 @@
   max-height: 62vh;
   overflow: hidden;
   background: var(--paper-dark);
-  border: 1px solid rgba(185, 169, 125, 0.35);
+  border: 1px solid rgba(185, 169, 125, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.25);
 }
 
 .lightbox-img {
@@ -410,8 +417,15 @@
   justify-content: space-between;
   gap: 0.8rem;
   margin-top: 0.9rem;
-  padding-top: 0.65rem;
+  padding-top: 0.7rem;
   border-top: 1px solid rgba(185, 169, 125, 0.35);
+}
+
+.lightbox-emblem {
+  color: rgba(180, 142, 54, 0.85);
+  font-size: 0.92rem;
+  letter-spacing: 0.28em;
+  user-select: none;
 }
 
 .lightbox-nav-btn {

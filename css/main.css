@@ -13,7 +13,7 @@
   --lavender:      #c4a8d4;
   --lavender-light:#e8d8f4;
   --lavender-dark: #9b7cb8;
-  --plum-ink:      #724c79;
+  --plum-ink:      #6c4674;
   --lavender-muted:#d4c0e4;
   --rose:          #d4a0b4;
   --rose-light:    #f0d4e0;
@@ -235,12 +235,12 @@ textarea, input {
 
 .music-pill.paused .music-soundwaves span {
   animation: none;
-  height: 20%;
-  opacity: 0.35;
+  height: 4px;
+  opacity: 0.42;
 }
 
 @keyframes waveBar {
-  0%   { height: 20%; }
+  0%   { height: 22%; }
   100% { height: 100%; }
 }
 
@@ -253,7 +253,7 @@ textarea, input {
   height: 48px;
   border-radius: 50%;
   background: radial-gradient(circle at 32% 30%, #9873a6 0%, #633d73 58%, #3c1f49 100%);
-  border: 1.5px solid rgba(232, 207, 136, 0.55);
+  border: 1.5px solid rgba(232, 207, 136, 0.58);
   box-shadow: 0 6px 18px rgba(32, 16, 26, 0.42), inset 0 2px 5px rgba(255,255,255,0.28), inset 0 -3px 6px rgba(0,0,0,0.4);
   display: none; /* shown after scrolling down */
   align-items: center;
@@ -306,7 +306,7 @@ textarea, input {
     right: 0.85rem;
     padding: 0.28rem 0.72rem 0.28rem 0.3rem;
     gap: 0.45rem;
-    max-width: 258px;
+    max-width: min(252px, calc(100vw - 5.2rem));
   }
   .music-toggle-btn {
     width: 30px;
@@ -316,8 +316,8 @@ textarea, input {
   .wax-seal-btn {
     bottom: 0.85rem;
     left: 0.85rem;
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
   }
 }
 
