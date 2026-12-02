@@ -3,7 +3,8 @@ const fs   = require('fs');
 const path = require('path');
 
 const ROOT = __dirname;
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 
 const MIME = {
   html: 'text/html; charset=utf-8',
@@ -78,9 +79,13 @@ http.createServer((req, res) => {
       'Content-Length': stats.size,
       'Accept-Ranges': 'bytes',
     });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
     fs.createReadStream(filePath).pipe(res);
   });
 
-}).listen(PORT, '127.0.0.1', () => {
-  console.log(`\n💜 Anniversary site running smoothly at http://localhost:${PORT}\n`);
+}).listen(PORT, HOST, () => {
+  console.log(`\n💜 Anniversary site running smoothly at http://${HOST}:${PORT}\n`);
 });
