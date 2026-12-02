@@ -27,7 +27,7 @@
 
   const chapters = Array.from(dataContainer.content.querySelectorAll('.book-chapter-item')).map((el, idx) => ({
     index:    idx,
-    photos:   Array.from(el.querySelectorAll('img')),
+    photos:   Array.from(el.querySelectorAll('img, video')),
     numeral:  el.dataset.numeral || String(idx + 1),
     subtitle: el.dataset.subtitle || '',
     title:    el.dataset.title || '',
@@ -61,6 +61,7 @@
   let settleTimer      = null;
   let glideRafId       = null;
   let activeSpreadIdx  = 0;
+  let wasMobileView    = window.innerWidth <= 768;
 
   // ── Helper: Escape HTML safely ──
   function escapeHtml(str) {
@@ -320,6 +321,33 @@
         burstBookHearts(e);
       });
     });
+
+    // Enforce muted inline looping on dynamically inserted chapter videos
+    leavesContainer.querySelectorAll('video').forEach((video) => {
+      video.muted = true;
+      video.defaultMuted = true;
+      video.loop = true;
+      video.playsInline = true;
+    });
+  }
+
+  function syncActiveChapterVideos(nearestSpread, isMobile) {
+    leavesContainer.querySelectorAll('video').forEach((video) => {
+      const leaf = video.closest('.book-leaf');
+      const leafIndex = leaf ? Number(leaf.dataset.leafIndex) : -1;
+      const inMobileSlot = Boolean(video.closest('.mobile-photo-slot'));
+      const isVisibleOnDesktop = !isMobile && !inMobileSlot && leafIndex === nearestSpread - 1;
+      const isVisibleOnMobile = isMobile && inMobileSlot && leafIndex === nearestSpread;
+
+      if (isVisibleOnDesktop || isVisibleOnMobile) {
+        video.muted = true;
+        if (video.paused) {
+          video.play().catch(() => {});
+        }
+      } else if (!video.paused) {
+        video.pause();
+      }
+    });
   }
 
   // ── Burst Champagne-Gold & Lavender Hearts/Petals ──
@@ -546,16 +574,18 @@
     }
 
     // Update Quiet Roman Readout & Navigation Controls whenever spread changes
-    if (nearestSpread !== activeSpreadIdx || !uiSynced) {
-      if (uiSynced && Math.abs(nearestSpread - activeSpreadIdx) === 1) {
+    if (nearestSpread !== activeSpreadIdx || !uiSynced || wasMobileView !== isMobile) {
+      if (uiSynced && nearestSpread !== activeSpreadIdx && Math.abs(nearestSpread - activeSpreadIdx) === 1) {
         playPaperRustle(0.85);
       }
       activeSpreadIdx = nearestSpread;
+      wasMobileView = isMobile;
       uiSynced = true;
       leafMeta.forEach(({ frontFace, backFace }, index) => {
         frontFace.inert = index !== nearestSpread;
         backFace.inert = index !== nearestSpread - 1;
       });
+      syncActiveChapterVideos(nearestSpread, isMobile);
 
       if (readoutEl) {
         if (nearestSpread === 0) {

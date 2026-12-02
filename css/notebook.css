@@ -611,6 +611,12 @@
   transform: scale(0.97);
 }
 
+.save-btn:disabled {
+  opacity: 0.75;
+  cursor: progress;
+  transform: none;
+}
+
 .save-btn.saved {
   animation: savePop 0.4s var(--transition-spring);
 }

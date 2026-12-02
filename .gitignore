@@ -13,3 +13,8 @@ yarn-error.log*
 *.log
 .temp/
 .tmp/
+
+# Environment variables
+.env
+.env.*
+!.env.example

@@ -15,9 +15,17 @@
 
   const STORAGE_KEY = 'mf_keepsake_notes_v4';
   const MAX_CHARS   = 500;
+  const DEFAULT_EMPTY_TEXT = emptyEl.textContent.trim() || 'No saved notes yet — write the first one above.';
+  const labelSpan = saveBtn.querySelector('span:last-child');
+  const DEFAULT_SAVE_LABEL = labelSpan ? labelSpan.textContent : 'Seal in Our Keepsake';
 
-  // ── Load from localStorage ──
-  function loadEntries() {
+  let storageMode = window.location.protocol === 'file:' ? 'local' : 'pending';
+  let cachedNotes = [];
+  let isSaving = false;
+  let savedLabelTimer = null;
+
+  // ── Load from localStorage (offline / local-only fallback) ──
+  function loadLocalEntries() {
     let entries = [];
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
@@ -27,7 +35,7 @@
       // Older notebooks include two prewritten notes with reserved IDs.
       entries = saved.filter(entry => entry.id !== 'default-1' && entry.id !== 'default-2');
       if (entries.length !== saved.length) {
-        saveEntries(entries);
+        saveLocalEntries(entries);
       }
     } catch {
       // Storage can be unavailable when the site is opened as a local file.
@@ -36,7 +44,7 @@
   }
 
   // ── Save to localStorage ──
-  function saveEntries(entries) {
+  function saveLocalEntries(entries) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
   }
 
@@ -78,20 +86,19 @@
     }
   }
 
-  // ── Render entries ──
-  function renderEntries() {
-    const entries = loadEntries();
+  // ── Render entries (expects newest-first array) ──
+  function renderEntries(entries, emptyMessage) {
     entriesEl.innerHTML = '';
 
     if (!entries.length) {
+      emptyEl.textContent = emptyMessage || DEFAULT_EMPTY_TEXT;
       emptyEl.style.display = 'block';
       return;
     }
 
     emptyEl.style.display = 'none';
 
-    // Show newest first
-    [...entries].reverse().forEach((entry, i) => {
+    entries.forEach((entry, i) => {
       const card = createEntryCard(entry, i);
       entriesEl.appendChild(card);
     });
@@ -121,8 +128,103 @@
     return card;
   }
 
+  function showSavedFeedback() {
+    clearTimeout(savedLabelTimer);
+    saveBtn.classList.remove('saved');
+    void saveBtn.offsetWidth;
+    saveBtn.classList.add('saved');
+    if (labelSpan) labelSpan.textContent = 'Sealed in Keepsake';
+    savedLabelTimer = setTimeout(() => {
+      saveBtn.classList.remove('saved');
+      if (labelSpan) labelSpan.textContent = DEFAULT_SAVE_LABEL;
+    }, 2000);
+  }
+
+  function completeSave(entries) {
+    nameInput.value = '';
+    textarea.value  = '';
+    textarea.style.height = '';
+
+    burstKeepsakeSparkles();
+    showSavedFeedback();
+    renderEntries(entries);
+
+    setTimeout(() => {
+      const first = entriesEl.firstElementChild;
+      if (first) first.scrollIntoView({ block: 'nearest' });
+    }, 120);
+  }
+
+  // ── Load notes from server API (with local fallback when no DB is configured) ──
+  async function loadNotes() {
+    if (storageMode === 'local') {
+      cachedNotes = [...loadLocalEntries()].reverse();
+      renderEntries(cachedNotes);
+      return;
+    }
+
+    if (!cachedNotes.length) {
+      renderEntries([], 'Opening our keepsake notes...');
+    }
+
+    try {
+      const res = await fetch('/api/notes', { cache: 'no-store' });
+      if (res.status === 404) {
+        storageMode = 'local';
+        cachedNotes = [...loadLocalEntries()].reverse();
+        renderEntries(cachedNotes);
+        return;
+      }
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        storageMode = 'remote-error';
+        renderEntries(cachedNotes, 'Unable to load shared notes right now — please refresh in a moment.');
+        return;
+      }
+
+      if (data.storage === 'postgres') {
+        storageMode = 'postgres';
+        cachedNotes = Array.isArray(data.notes) ? data.notes : [];
+        renderEntries(cachedNotes);
+        return;
+      }
+
+      storageMode = 'local';
+      cachedNotes = [...loadLocalEntries()].reverse();
+      renderEntries(cachedNotes);
+    } catch {
+      storageMode = 'remote-error';
+      renderEntries(cachedNotes, 'Unable to reach our shared keepsake right now — please check your connection and refresh.');
+    }
+  }
+
+  async function refreshRemoteNotes() {
+    if (document.visibilityState !== 'visible' || storageMode !== 'postgres' || isSaving) return;
+    try {
+      const res = await fetch('/api/notes', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (!data || data.storage !== 'postgres' || !Array.isArray(data.notes)) return;
+
+      const changed = data.notes.length !== cachedNotes.length ||
+        data.notes.some((note, idx) => note.id !== cachedNotes[idx]?.id);
+      if (changed) {
+        cachedNotes = data.notes;
+        renderEntries(cachedNotes);
+      }
+    } catch {
+      // Quietly ignore transient background refresh errors.
+    }
+  }
+
+  let initialLoadPromise = null;
+
   // ── Handle save ──
-  function handleSave() {
+  async function handleSave() {
+    if (isSaving) return;
+    textarea.setCustomValidity('');
+
     const name    = nameInput.value.trim();
     const message = textarea.value.trim();
 
@@ -136,45 +238,69 @@
       return;
     }
 
-    const entries = loadEntries();
-    entries.push({
-      id: 'note-' + Date.now(),
-      name: name || 'With Love',
-      message,
-      timestamp: Date.now()
-    });
-    try {
-      saveEntries(entries);
-    } catch {
-      textarea.setCustomValidity('Your browser could not save this note. Your draft is still here.');
-      textarea.reportValidity();
+    if (storageMode === 'pending') {
+      await initialLoadPromise;
+    }
+
+    if (storageMode === 'local') {
+      const entries = loadLocalEntries();
+      entries.push({
+        id: 'note-' + Date.now(),
+        name: name || 'With Love',
+        message,
+        timestamp: Date.now()
+      });
+      try {
+        saveLocalEntries(entries);
+      } catch {
+        textarea.setCustomValidity('Your browser could not save this note. Your draft is still here.');
+        textarea.reportValidity();
+        return;
+      }
+
+      cachedNotes = [...entries].reverse();
+      completeSave(cachedNotes);
       return;
     }
 
-    // Clear inputs
-    nameInput.value = '';
-    textarea.value  = '';
-    textarea.style.height = '';
+    isSaving = true;
+    saveBtn.disabled = true;
+    clearTimeout(savedLabelTimer);
+    saveBtn.classList.remove('saved');
+    if (labelSpan) labelSpan.textContent = 'Sealing...';
 
-    // Subtle sparkle feedback
-    burstKeepsakeSparkles();
+    try {
+      const res = await fetch('/api/notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, message })
+      });
+      const data = await res.json().catch(() => null);
 
-    // Update save button state briefly
-    saveBtn.classList.add('saved');
-    const labelSpan = saveBtn.querySelector('span:last-child');
-    const origText  = labelSpan ? labelSpan.textContent : 'Seal in Our Keepsake';
-    if (labelSpan) labelSpan.textContent = 'Sealed in Keepsake';
-    setTimeout(() => {
-      saveBtn.classList.remove('saved');
-      if (labelSpan) labelSpan.textContent = origText;
-    }, 2000);
+      if (!res.ok || !data?.note) {
+        textarea.setCustomValidity(
+          data?.error || 'Could not save this note right now. Your draft is still here.'
+        );
+        textarea.reportValidity();
+        return;
+      }
 
-    // Re-render and gently bring new note into view
-    renderEntries();
-    setTimeout(() => {
-      const first = entriesEl.firstElementChild;
-      if (first) first.scrollIntoView({ block: 'nearest' });
-    }, 120);
+      storageMode = 'postgres';
+      cachedNotes = [
+        data.note,
+        ...cachedNotes.filter(entry => entry.id !== data.note.id)
+      ];
+      completeSave(cachedNotes);
+    } catch {
+      textarea.setCustomValidity('Could not reach the server to save this note. Your draft is still here.');
+      textarea.reportValidity();
+    } finally {
+      isSaving = false;
+      saveBtn.disabled = false;
+      if (!saveBtn.classList.contains('saved') && labelSpan) {
+        labelSpan.textContent = DEFAULT_SAVE_LABEL;
+      }
+    }
   }
 
   // ── Auto-grow textarea aligned to 32px baseline grid ──
@@ -226,8 +352,10 @@
     }
   });
 
+  document.addEventListener('visibilitychange', refreshRemoteNotes);
+
   // ── Init ──
-  renderEntries();
+  initialLoadPromise = loadNotes();
   initBouquet();
   initBouquetViewer();
 
