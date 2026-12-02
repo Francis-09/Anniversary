@@ -930,12 +930,22 @@ html:has(.bouquet-viewer[open]) { overflow: hidden; }
   .notebook-section::before {
     inset: 0 0.85rem;
   }
+  .notebook-title {
+    font-size: clamp(1.7rem, 6.2vw, 2.15rem);
+    text-wrap: balance;
+  }
   .bouquet-page::before {
     inset: 0 0.85rem 0.85rem;
   }
   .sealed-letter-card {
     padding: 0.95rem;
   }
+  .seal-corner {
+    width: 36px;
+    height: 36px;
+  }
+  .seal-corner--bl { bottom: 16px; left: 16px; }
+  .seal-corner--br { bottom: 16px; right: 16px; }
   .letter-inner-frame {
     padding: 5.2rem 1.25rem 1.5rem;
   }
@@ -948,5 +958,12 @@ html:has(.bouquet-viewer[open]) { overflow: hidden; }
   .save-btn {
     width: 100%;
     justify-content: center;
+  }
+  .bouquet-viewer {
+    width: calc(100% - 1.2rem);
+    padding: 1rem 0.95rem 1.15rem;
+  }
+  .bouquet-detail {
+    height: min(60dvh, 30rem);
   }
 }

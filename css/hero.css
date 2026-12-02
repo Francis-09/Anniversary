@@ -249,8 +249,17 @@
 
 /* ── Responsive ── */
 @media (max-width: 600px) {
+  .hero-section {
+    padding-bottom: calc(5.2rem + env(safe-area-inset-bottom, 0px));
+  }
   .hero-section::before {
     inset: 0.85rem 0.85rem 0;
+  }
+  .hero-content {
+    padding: 1.75rem 0.9rem 1.25rem;
+  }
+  .hero-names {
+    font-size: clamp(2.05rem, 8vw, 2.75rem);
   }
   .love-counter-wrap {
     padding: 1.3rem 1rem 1.15rem;
@@ -264,6 +273,9 @@
   }
   .counter-sub { font-size: 1.12rem; }
   .counter-milestone { font-size: 0.85rem; }
-  .hero-quote { padding: 0.8rem 0.85rem 0.2rem; }
+  .hero-quote {
+    padding: 0.8rem 0.85rem 0.2rem;
+    text-wrap: balance;
+  }
   .deco--flower-l, .deco--flower-r { display: none; }
 }
