@@ -51,11 +51,6 @@
   let progressVelocity = 0;
   let lastFrameTime    = 0;
 
-  // Hover corner-lift anticipation state (for pointer devices)
-  const canHover       = window.matchMedia && window.matchMedia('(hover: hover)').matches;
-  let hoveredLeafIdx   = -1;
-  let hoverAmounts     = new Array(TOTAL_LEAVES).fill(0);
-
   // Interaction & smooth programmatic scroll glide
   let isTouching       = false;
   let settleTimer      = null;
@@ -247,7 +242,7 @@
       if (k === 0) {
         // Leaf 0: Front Hardcover + Inside Cover Left Photo 1
         leaf.innerHTML = `
-          <div class="leaf-face leaf-face--front cover-front-face" id="bookFrontCoverFace" title="Click or scroll to open Our Story">
+          <div class="leaf-face leaf-face--front cover-front-face" id="bookFrontCoverFace" aria-label="Open Our Story">
             <div class="leaf-paper-glare" aria-hidden="true"></div>
             <div class="cover-spine-ribs" aria-hidden="true">
               <span></span><span></span><span></span><span></span><span></span>
@@ -315,31 +310,15 @@
         prevTurn: '',
         prevFold: '',
         prevPeel: '',
-        prevHover: '',
         prevGlare: '',
         prevStackZ: '',
         prevZ: '',
         prevOpacity: '',
         prevVis: '',
         prevPE: '',
-        prevTurning: false,
         prevCastFront: '',
         prevCastBack: '',
       });
-
-      // Subtle corner-lift peek when pointer hovers resting cover or right page
-      if (canHover && frontFace) {
-        frontFace.addEventListener('mouseenter', () => {
-          hoveredLeafIdx = k;
-          startAnimationLoop();
-        });
-        frontFace.addEventListener('mouseleave', () => {
-          if (hoveredLeafIdx === k) {
-            hoveredLeafIdx = -1;
-            startAnimationLoop();
-          }
-        });
-      }
     }
 
     // Bind front cover click -> open to Chapter I
@@ -565,13 +544,6 @@
       const fold = Math.sin(localT * Math.PI);
       const peel = Math.sin(localT * Math.PI * 2) * fold;
 
-      // Smooth hover anticipation lift strictly on resting active right face
-      const isRestingTop = k === topRightLeafIdx && Math.abs(localT) < 0.015;
-      const targetHover = (hoveredLeafIdx === k && isRestingTop) ? 1 : 0;
-      const hoverLerp = 1 - Math.exp(-14 * dt);
-      hoverAmounts[k] += (targetHover - hoverAmounts[k]) * hoverLerp;
-      if (Math.abs(hoverAmounts[k]) < 0.001) hoverAmounts[k] = 0;
-
       // Accumulate cast shadows onto pages directly beneath active turning sheets
       if (fold > 0.005) {
         // Right stack underneath, ending at the back board
@@ -589,8 +561,7 @@
 
       const rawLocal = Math.max(0, Math.min(1, continuousTurn - k));
       const isActivelyTurning = rawLocal > 0.002 && rawLocal < 0.998;
-      const isTurningOrHovered = isActivelyTurning || hoverAmounts[k] > 0.002;
-      const inActiveWindow = (k >= minActiveLeaf && k <= maxActiveLeaf) || isTurningOrHovered;
+      const inActiveWindow = (k >= minActiveLeaf && k <= maxActiveLeaf) || isActivelyTurning;
 
       const leaf = leaves[k];
       const meta = leafMeta[k];
@@ -598,21 +569,14 @@
       const turnStr   = localT.toFixed(5);
       const foldStr   = fold.toFixed(4);
       const peelStr   = peel.toFixed(4);
-      const hoverStr  = hoverAmounts[k].toFixed(3);
       const glareStr  = localT.toFixed(4);
       const stackZStr = stackZ.toFixed(2) + 'px';
 
       if (meta.prevTurn !== turnStr)   { meta.prevTurn = turnStr;     leaf.style.setProperty('--turn', turnStr); }
       if (meta.prevFold !== foldStr)   { meta.prevFold = foldStr;     leaf.style.setProperty('--fold', foldStr); }
       if (meta.prevPeel !== peelStr)   { meta.prevPeel = peelStr;     leaf.style.setProperty('--peel', peelStr); }
-      if (meta.prevHover !== hoverStr) { meta.prevHover = hoverStr;   leaf.style.setProperty('--hover', hoverStr); }
       if (meta.prevGlare !== glareStr) { meta.prevGlare = glareStr;   leaf.style.setProperty('--glare-x', glareStr); }
       if (meta.prevStackZ !== stackZStr) { meta.prevStackZ = stackZStr; leaf.style.setProperty('--stack-z', stackZStr); }
-
-      if (meta.prevTurning !== isTurningOrHovered) {
-        meta.prevTurning = isTurningOrHovered;
-        leaf.classList.toggle('is-turning', isTurningOrHovered);
-      }
 
       const zStr = String(
         localT < 0.5
@@ -726,12 +690,8 @@
     }
 
     const displacement = currentProgress - targetProgress;
-    const hoverNeedsUpdate = hoverAmounts.some((val, idx) => {
-      const wantsHover = hoveredLeafIdx === idx ? 1 : 0;
-      return Math.abs(wantsHover - val) > 0.002;
-    });
 
-    if (Math.abs(displacement) > 0.00008 || Math.abs(progressVelocity) > 0.0004 || hoverNeedsUpdate || glideRafId) {
+    if (Math.abs(displacement) > 0.00008 || Math.abs(progressVelocity) > 0.0004 || glideRafId) {
       // Critically damped physical spring (natural page mass + smooth settling, zero overshoot)
       const omega = glideRafId ? 13.5 : 10.2;
       const force = -omega * omega * displacement - 2 * omega * progressVelocity;
@@ -807,13 +767,13 @@
 
     function syncPlayingUI() {
       musicToggle.classList.remove('paused');
-      musicToggle.title = 'Pause "Ikaw Lang Ang Mamahalin"';
+      musicToggle.title = 'Pause "Panata" by Tothapi';
       musicToggle.setAttribute('aria-label', musicToggle.title);
     }
 
     function syncPausedUI() {
       musicToggle.classList.add('paused');
-      musicToggle.title = 'Play "Ikaw Lang Ang Mamahalin"';
+      musicToggle.title = 'Play "Panata" by Tothapi';
       musicToggle.setAttribute('aria-label', musicToggle.title);
     }
 

@@ -307,7 +307,6 @@
   --turn: 0;
   --fold: 0;
   --peel: 0;
-  --hover: 0;
   --glare-x: 0.5;
   --stack-z: 0px;
   position: absolute;
@@ -319,12 +318,9 @@
   transform-style: preserve-3d;
   transform:
     translateZ(calc(var(--stack-z) + var(--fold) * 10px))
-    rotateY(calc((var(--turn) * -180deg) - (var(--hover) * 3.8deg)))
+    rotateY(calc(var(--turn) * -180deg))
     rotateX(calc(var(--fold) * -2.2deg))
     rotateZ(calc(var(--peel) * 1.15deg));
-}
-
-.book-leaf.is-turning {
   will-change: transform;
 }
 
@@ -456,7 +452,7 @@
   width: calc(50% + 8px);
   transform:
     translateZ(calc(var(--stack-z) + var(--fold) * 8px))
-    rotateY(calc((var(--turn) * -180deg) - (var(--hover) * 3deg)));
+    rotateY(calc(var(--turn) * -180deg));
 }
 
 .cover-front-face {
